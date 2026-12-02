@@ -1,6 +1,10 @@
 # btc-radar
 Detects major BTC price anomalies and uses RAG to surface candidate news context.
 
+
+https://github.com/user-attachments/assets/0d3cec0c-b81b-438e-9bca-6af84205f24e
+
+
 ## Daily flow
 
 `python run_daily.py` runs every step in order:
