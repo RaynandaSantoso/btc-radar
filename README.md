@@ -4,6 +4,15 @@ Detects major BTC price anomalies and uses RAG to surface candidate news context
 
 https://github.com/user-attachments/assets/0d3cec0c-b81b-438e-9bca-6af84205f24e
 
+## How it works
+
+```mermaid
+flowchart LR
+    A[FRED daily BTC price] --> B[(Supabase)]
+    B --> C["Isolation Forest<br/>score ≥ 0.57"]
+    C -->|new episode| D["News search + LLM<br/>cited explanation"]
+    D --> E[Telegram alert]
+```
 
 ## Daily flow
 
@@ -57,7 +66,40 @@ If the log shows `Operation not permitted`, the project folder is protected by m
 
 To run without a machine that stays on, a scheduled GitHub Actions workflow is an option. It would need the `.env` values stored as repository secrets and the model file committed.
 
-## Research
+## Model and evaluation
 
-- `eda.ipynb`: EDA, Isolation Forest training, threshold calibration against `evaluation/` episodes.
-- Planned: supervised classification of price features as major episode vs ordinary.
+**Data:** daily BTC close from FRED ([CBBTCUSD](https://fred.stlouisfed.org/series/CBBTCUSD)) from 2015-01-19, with one missing day (2020-09-04) filled by linear interpolation.
+
+**Features:** 1-, 3- and 7-day returns, each converted to a z-score against the previous 365 days, so a move is judged relative to recent volatility rather than in absolute percent.
+
+**Model:** an unsupervised Isolation Forest (200 trees). Consecutive flagged days are grouped into one episode.
+
+| Split | Period | Days | Used for |
+|---|---|---|---|
+| Train | Feb 2015 – Dec 2022 | 2,867 | Fitting the Isolation Forest |
+| Validation | Jan 2023 – Dec 2024 | 731 | Choosing the threshold against 12 hand-labelled major moves |
+| Test | Jan 2025 – Oct 2026 | 666 | Checking alerts on data not used for any choice |
+
+### Choosing the threshold
+
+The 12 validation moves were picked by hand from the 2023–2024 price chart (rallies and crashes of roughly 10–35%), saved in `evaluation/validation_selected_episodes.csv`. Candidate thresholds came from the percentiles of the validation anomaly scores:
+
+| Threshold | Validation percentile | Labelled moves caught | Flagged days |
+|---|---|---|---|
+| 0.65 | ~99th | 6 / 12 | 10 |
+| 0.60 | ~97th | 9 / 12 | 24 |
+| **0.57** | **~95th** | **12 / 12** | **38** |
+
+0.57 is the lowest threshold that catches every labelled move while flagging about 5% of days.
+
+### Results
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/results-dark.png">
+  <img alt="BTC price 2023 to 2026 with flagged days marked in orange and hand-labelled validation moves shaded in blue" src="assets/results-light.png">
+</picture>
+
+- **Validation (2023–2024):** caught **12 of 12** labelled moves. 23 alert episodes in total: 18 fall inside a labelled move and 5 fall outside one (2023-02-15, 2024-01-12, 2024-03-16, 2024-03-19 to 20, 2024-04-13).
+- **Test (2025 – Oct 2026):** **15 alert episodes** (31 flagged days). Each was reviewed by hand against the price chart, and all 15 were judged moves worth an alert (`evaluation/test_episodes.csv`).
+
+Full analysis is in `eda.ipynb`. Planned next: a supervised classifier trained on labelled episodes.
