@@ -21,6 +21,38 @@ Detects major BTC price anomalies and uses RAG to surface candidate news context
 3. Run `sql/btc_episodes.sql` in the Supabase SQL editor.
 4. Train and save the model from `eda.ipynb`.
 
+## Scheduling
+
+`run_daily.py` is meant to run once a day. It only sends a Telegram message when a new episode is detected or a step fails.
+
+### macOS (launchd)
+
+1. Copy the template and replace `/path/to/btc-radar` and `YOUR_USER` with your own paths:
+   ```bash
+   cp deploy/com.btcradar.daily.plist.example ~/Library/LaunchAgents/com.btcradar.daily.plist
+   ```
+2. Load it:
+   ```bash
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.btcradar.daily.plist
+   ```
+3. Trigger a test run and check the log:
+   ```bash
+   launchctl kickstart gui/$(id -u)/com.btcradar.daily
+   tail -20 ~/Library/Logs/btc-radar.log
+   ```
+
+It runs daily at 12:00. If the Mac is asleep, it runs on wake; if it is shut down, that day is skipped and the next run catches up. To stop it:
+
+```bash
+launchctl bootout gui/$(id -u)/com.btcradar.daily
+```
+
+If the log shows `Operation not permitted`, the project folder is protected by macOS privacy settings (for example inside `~/Documents`). Grant Full Disk Access to the venv's Python or move the project elsewhere.
+
+### Other options
+
+To run without a machine that stays on, a scheduled GitHub Actions workflow is an option. It would need the `.env` values stored as repository secrets and the model file committed.
+
 ## Research
 
 - `eda.ipynb`: EDA, Isolation Forest training, threshold calibration against `evaluation/` episodes.
